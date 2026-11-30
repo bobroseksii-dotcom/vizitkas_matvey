@@ -69,20 +69,24 @@ function setFormMessage(message, state = '') {
   if (!status) return;
   status.textContent = message;
   status.className = `form-status ${state}`.trim();
+  status.hidden = false;
 }
 
 if (form && status && emailField && submitButton) {
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
-    const name = document.querySelector('#name').value.trim();
+
+    const nameField = form.querySelector('#name') || document.querySelector('#name');
+    const messageField = form.querySelector('#message') || document.querySelector('#message');
+    const name = nameField?.value.trim() || '';
     const email = emailField.value.trim();
-    const message = document.querySelector('#message').value.trim();
+    const message = messageField?.value.trim() || '';
     const honey = form.querySelector('[name="_honey"]');
 
     if (honey && honey.value) return;
     if (name.length < 2) {
       setFormMessage('Введите имя не короче двух символов.', 'error');
-      document.querySelector('#name').focus();
+      nameField?.focus();
       return;
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -92,53 +96,63 @@ if (form && status && emailField && submitButton) {
     }
     if (message.length < 5) {
       setFormMessage('Добавьте сообщение (не менее пяти символов).', 'error');
-      document.querySelector('#message').focus();
+      messageField?.focus();
       return;
     }
 
-    const payload = Object.fromEntries(new FormData(form).entries());
-    payload._subject = 'Новое сообщение с сайта-портфолио Матвея';
-    payload._replyto = email;
-    payload._url = window.location.href;
+    const payload = new FormData(form);
+    payload.set('_subject', 'Новое сообщение с сайта-портфолио Матвея');
+    payload.set('_replyto', email);
+    payload.set('_url', window.location.href);
 
     submitButton.disabled = true;
     submitButton.setAttribute('aria-busy', 'true');
     setFormMessage('Отправляю сообщение…');
 
     try {
+      // FormSubmit's AJAX endpoint accepts FormData. Avoiding a JSON Content-Type
+      // also avoids an unnecessary CORS preflight in browsers.
       const response = await fetch(FORM_ENDPOINT, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json'
-        },
-        body: JSON.stringify(payload)
+        headers: { 'Accept': 'application/json' },
+        body: payload
       });
-      let result;
-      try { result = await response.json(); }
-      catch { result = {}; }
 
-      const accepted = response.ok && (result.success === true || result.success === 'true');
+      const rawResponse = await response.text();
+      let result = {};
+      try { result = rawResponse ? JSON.parse(rawResponse) : {}; } catch (_) { /* non-JSON response */ }
+
+      const successValue = String(result.success ?? '').toLowerCase();
+      const accepted = response.ok && (successValue === 'true' || successValue === '1');
       if (!accepted) {
         const serviceMessage = typeof result.message === 'string' ? result.message : '';
         if (/activat/i.test(serviceMessage)) {
           throw new Error('Почта ещё не подтверждена в FormSubmit. Откройте письмо от FormSubmit на keery552@gmail.com и нажмите Activate Form.');
         }
         if (/web server|html files/i.test(serviceMessage)) {
-          throw new Error('Форма работает только на опубликованном сайте. Откройте GitHub Pages, а не index.html с компьютера.');
+          throw new Error('Форма работает только на опубликованном сайте GitHub Pages.');
         }
-        throw new Error(serviceMessage || 'Сервис не подтвердил отправку. Проверьте подключение и попробуйте ещё раз.');
+        throw new Error(serviceMessage || 'Сервис не подтвердил отправку. Попробуйте ещё раз или напишите напрямую на keery552@gmail.com.');
       }
+
       form.reset();
       setFormMessage('Сообщение успешно отправлено. Спасибо!', 'success');
     } catch (error) {
       console.error('Contact form error:', error);
-      setFormMessage(error.message || 'Не удалось отправить сообщение. Напишите напрямую на keery552@gmail.com.', 'error');
+      const isNetworkError = error instanceof TypeError;
+      setFormMessage(
+        isNetworkError
+          ? 'Не удалось получить ответ от сервиса. Если письмо уже пришло на почту, отправка прошла. При необходимости напишите напрямую на keery552@gmail.com.'
+          : (error.message || 'Не удалось отправить сообщение. Напишите напрямую на keery552@gmail.com.'),
+        'error'
+      );
     } finally {
       submitButton.disabled = false;
       submitButton.removeAttribute('aria-busy');
     }
   });
+} else {
+  console.error('Contact form was not initialized: required form elements are missing.');
 }
 
 // Social links can be changed here if personal profile URLs are supplied.
