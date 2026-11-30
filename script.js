@@ -1,4 +1,4 @@
-// Portfolio interactions and contact form.
+// Site navigation and presentation scripts.
 const SOCIAL_LINKS = {
   vk: 'https://vk.com/',
   max: 'https://max.ru/'
@@ -58,64 +58,13 @@ if ('IntersectionObserver' in window && !reduceMotion) {
   revealTargets.forEach((element) => element.classList.add('is-visible'));
 }
 
-const form = document.querySelector('#contact-form');
-const status = document.querySelector('#form-status');
-const emailField = document.querySelector('#email');
-const submitButton = form?.querySelector('button[type="submit"]');
-
-function setFormMessage(message, state = '') {
-  if (!status) return;
-  status.textContent = message;
-  status.className = `form-status ${state}`.trim();
-  status.hidden = false;
-}
-
-// FormSubmit's regular HTML POST is used instead of fetch/AJAX.
-// This avoids CORS and browser-extension issues and works even when JS is unavailable.
-if (form && status && emailField && submitButton) {
-  const params = new URLSearchParams(window.location.search);
-  if (params.get('sent') === '1') {
-    setFormMessage('Сообщение успешно отправлено. Спасибо!', 'success');
-  }
-
-  form.addEventListener('submit', (event) => {
-    const nameField = form.querySelector('#name') || document.querySelector('#name');
-    const messageField = form.querySelector('#message') || document.querySelector('#message');
-    const name = nameField?.value.trim() || '';
-    const email = emailField.value.trim();
-    const message = messageField?.value.trim() || '';
-    const honey = form.querySelector('[name="_honey"]');
-
-    if (honey && honey.value) {
-      event.preventDefault();
-      return;
-    }
-    if (name.length < 2) {
-      event.preventDefault();
-      setFormMessage('Введите имя не короче двух символов.', 'error');
-      nameField?.focus();
-      return;
-    }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      event.preventDefault();
-      setFormMessage('Проверьте email: укажите адрес в формате name@example.com.', 'error');
-      emailField.focus();
-      return;
-    }
-    if (message.length < 5) {
-      event.preventDefault();
-      setFormMessage('Добавьте сообщение (не менее пяти символов).', 'error');
-      messageField?.focus();
-      return;
-    }
-
-    // Do not cancel the event: the browser sends the form directly to FormSubmit.
-    setFormMessage('Отправляю сообщение…');
-    submitButton.disabled = true;
-    submitButton.setAttribute('aria-busy', 'true');
-  });
-} else {
-  console.error('Contact form was not initialized: required form elements are missing.');
+// The contact form is submitted by the browser using native HTML POST.
+// Do not intercept submit here or call FormSubmit's AJAX endpoint.
+const formStatus = document.querySelector('#form-status');
+const params = new URLSearchParams(window.location.search);
+if (params.get('sent') === '1' && formStatus) {
+  formStatus.textContent = 'Сообщение успешно отправлено. Спасибо!';
+  formStatus.className = 'form-status success';
 }
 
 // Social links can be changed here if personal profile URLs are supplied.
